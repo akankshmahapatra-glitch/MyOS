@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 12+. Cloud backup only runs when it can be end-to-end encrypted with your screen lock
+  (disableIfNoEncryptionCapabilities), so Google can't read it. Moving to a new phone with a cable or
+  Wi-Fi transfer copies the same files.
+-->
+<data-extraction-rules>
+    <cloud-backup disableIfNoEncryptionCapabilities="true">
+        <include domain="file" path="myos.json" />
+        <include domain="file" path="forge.json" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="file" path="myos.json" />
+        <include domain="file" path="forge.json" />
+    </device-transfer>
+</data-extraction-rules>
