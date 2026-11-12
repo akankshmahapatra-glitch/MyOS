@@ -469,6 +469,7 @@ data class AppData(
     // food
     val foods: List<Food> = emptyList(),
     val foodLog: List<FoodEntry> = emptyList(),
+    val recipes: List<Recipe> = emptyList(),
     val nutrition: NutritionTarget = NutritionTarget(),
     val profile: Profile = Profile(),
 )
@@ -533,6 +534,27 @@ data class FoodEntry(
     val carbs: Double,
     val fat: Double,
     val at: Long = System.currentTimeMillis(),
+)
+
+/** A saved meal you eat often (e.g. "Overnight oats"): its foods and amounts, added in one tap. */
+data class Recipe(
+    val id: String = newId(),
+    val name: String,
+    val items: List<RecipeItem>,
+) {
+    val kcal: Double get() = items.sumOf { it.kcal }
+    val protein: Double get() = items.sumOf { it.protein }
+}
+
+/** One food in a recipe, with its totals for the amount used. */
+data class RecipeItem(
+    val foodId: String?,
+    val name: String,
+    val grams: Double,
+    val kcal: Double,
+    val protein: Double,
+    val carbs: Double,
+    val fat: Double,
 )
 
 data class NutritionTarget(val kcal: Int = 2100, val protein: Int = 155, val carbs: Int? = null, val fat: Int? = null)

@@ -75,6 +75,9 @@ class TrainingViewModel(app: Application) : AndroidViewModel(app) {
 
     private var saveJob: Job? = null
 
+    /** One sticky note per exercise, shown in every workout and on the exercise page until you change it. */
+    var notes by mutableStateOf(mapOf<String, String>()); private set
+
     init {
         val loaded = storage.load()
         val d = loaded ?: Seed.data()
@@ -83,10 +86,22 @@ class TrainingViewModel(app: Application) : AndroidViewModel(app) {
         routines = d.routines
         workouts = d.workouts.sortedByDescending { it.startedAt }
         active = d.active
+        notes = d.notes
         if (loaded == null) persist(immediate = true)
     }
 
-    private fun snapshot() = AppData(exercises, routines, workouts, active)
+    private fun snapshot() = AppData(exercises, routines, workouts, active, notes)
+
+    // ---------- exercise notes (like Hevy's pinned notes) ----------
+
+
+    fun noteFor(exerciseId: String): String = notes[exerciseId].orEmpty()
+
+    fun setNote(exerciseId: String, text: String) {
+        val t = text.trim()
+        notes = if (t.isEmpty()) notes - exerciseId else notes + (exerciseId to t)
+        persist(immediate = true)
+    }
 
     private fun persist(immediate: Boolean = false) {
         saveJob?.cancel()
@@ -311,6 +326,20 @@ class TrainingViewModel(app: Application) : AndroidViewModel(app) {
         scheduleRestEnd()
     }
 
+    /** "Bench press · set 3": the next set still to do, for the rest notification. */
+    private fun nextUp(): String? {
+        val w = active ?: return null
+        for (e in w.exercises) {
+            val i = e.sets.indexOfFirst { !it.done }
+            if (i >= 0) {
+                val name = exById[e.exerciseId]?.name ?: return null
+                val working = e.sets.take(i + 1).count { !it.warmup }
+                return if (e.sets[i].warmup) "$name · warm-up" else "$name · set $working"
+            }
+        }
+        return null
+    }
+
     fun adjustRest(deltaSec: Int) {
         val end = restEndAt ?: return
         val now = System.currentTimeMillis()
@@ -324,15 +353,20 @@ class TrainingViewModel(app: Application) : AndroidViewModel(app) {
         restJob?.cancel()
         restJob = null
         restEndAt = null
+        se.myos.app.notify.RestTimer.stop(getApplication<Application>())
     }
 
     private fun scheduleRestEnd() {
         restJob?.cancel()
         val end = restEndAt ?: return
+        // Mirror it outside the app: a countdown notification now, an alarm-style alert when it ends,
+        // even if the phone is locked or you've switched apps.
+        se.myos.app.notify.RestTimer.start(getApplication<Application>(), end, nextUp())
         restJob = viewModelScope.launch {
             delay(max(0L, end - System.currentTimeMillis()))
             if (restEndAt == end) {
-                vibrate()
+                // The alert notification already buzzes; only vibrate here if notifications are off.
+                if (!se.myos.app.notify.Reminders.canNotify(getApplication<Application>())) vibrate()
                 restEndAt = null
             }
         }

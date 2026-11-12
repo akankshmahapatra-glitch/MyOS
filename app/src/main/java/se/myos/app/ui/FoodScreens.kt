@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Search
@@ -104,13 +105,19 @@ fun FoodSection(vm: AppViewModel) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { h.tick(); vm.day = day.minusDays(1) }) { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, "Previous day", tint = C.Text2) }
                 Text(Fmt.weekday(day), style = MaterialTheme.typography.titleSmall, color = C.Text, modifier = Modifier.weight(1f))
-                if (day != today) Text("Today", style = MaterialTheme.typography.labelMedium, color = C.Accent, modifier = Modifier.clickable { h.tick(); vm.day = today }.padding(8.dp))
+                if (day != today) Text("Today", style = MaterialTheme.typography.labelMedium, color = C.Food, modifier = Modifier.clickable { h.tick(); vm.day = today }.padding(8.dp))
                 IconButton(onClick = { h.tick(); vm.day = day.plusDays(1) }, enabled = day.isBefore(today)) {
                     Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, "Next day", tint = if (day.isBefore(today)) C.Text2 else C.Text3.copy(alpha = 0.3f))
                 }
             }
         }
         item { FoodHero(vm, day) }
+        // The quickest way in: opens Add food on the meal that fits the time of day (breakfast before 10:30,
+        // lunch before 15:00, dinner before 21:00, then snacks). The meal can still be changed there.
+        item {
+            val m = Nutrition.mealNow()
+            PrimaryButton("Add food · ${m.label.lowercase()}", Modifier.fillMaxWidth(), color = C.Food) { h.tick(); vm.push(Route.FoodAdd(m, day)) }
+        }
         // Where the target comes from, in one line; tap for the full working.
         if (burn != null) item {
             Column(Modifier.fillMaxWidth().clickable { h.tick(); showMath = !showMath }.padding(horizontal = 4.dp)) {
@@ -122,7 +129,7 @@ fun FoodSection(vm: AppViewModel) {
                         if (d.settings.autoNutrition && d.bodyGoal != null) " · follows your plan" else "",
                     style = MaterialTheme.typography.bodySmall, color = C.Text2,
                 )
-                Text(if (showMath) "Hide the working" else "How is this worked out?", style = MaterialTheme.typography.labelMedium, color = C.Accent)
+                Text(if (showMath) "Hide the working" else "How is this worked out?", style = MaterialTheme.typography.labelMedium, color = C.Food)
             }
         }
         if (burn != null && showMath) item { BurnCard(burn) }
@@ -139,11 +146,10 @@ fun FoodSection(vm: AppViewModel) {
 }
 
 fun mealColor(m: Meal): Color = when (m) {
-    // Shades of the food colour, so meals never borrow another section's colour.
-    Meal.BREAKFAST -> C.Food
-    Meal.LUNCH -> lerpColor(C.Food, C.N1, 0.55f)
-    Meal.DINNER -> C.N1
-    Meal.SNACK -> C.N2
+    Meal.BREAKFAST -> C.Breakfast
+    Meal.LUNCH -> C.Lunch
+    Meal.DINNER -> C.Dinner
+    Meal.SNACK -> C.Snack
 }
 
 /**
@@ -267,6 +273,7 @@ private fun MealCard(vm: AppViewModel, meal: Meal, day: LocalDate, onAdd: () -> 
     val entries = Nutrition.meal(vm.data, day, meal)
     val tot = Nutrition.of(entries)
     val yesterday = Nutrition.meal(vm.data, day.minusDays(1), meal)
+    var naming by remember { mutableStateOf(false) }
     VCard(padding = 14.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -288,9 +295,16 @@ private fun MealCard(vm: AppViewModel, meal: Meal, day: LocalDate, onAdd: () -> 
             }
         }
         if (entries.isEmpty() && yesterday.isNotEmpty()) {
-            Text("Same as yesterday (${Nutrition.kcal(Nutrition.of(yesterday).kcal)} cal)", style = MaterialTheme.typography.labelMedium, color = C.Accent,
+            Text("Same as yesterday (${Nutrition.kcal(Nutrition.of(yesterday).kcal)} cal)", style = MaterialTheme.typography.labelMedium, color = C.Food,
                 modifier = Modifier.clickable { h.confirm(); vm.copyMeal(meal, day.minusDays(1), day) })
         }
+        if (entries.size >= 2) {
+            Text("Save as recipe", style = MaterialTheme.typography.labelMedium, color = C.Text2,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { h.tick(); naming = true }.padding(vertical = 4.dp))
+        }
+    }
+    if (naming) RecipeNameDialog(meal.label, onDismiss = { naming = false }) { name ->
+        vm.saveRecipe(name, meal, day); naming = false; vm.message = "Saved \"$name\". Find it under Recipes when you add food."
     }
 }
 
@@ -341,7 +355,9 @@ fun FoodAddScreen(vm: AppViewModel, meal0: Meal, date: LocalDate) {
     val h = LocalHaptics.current
     var meal by remember { mutableStateOf(meal0) }
     var picked by remember { mutableStateOf<Food?>(null) }
+    var recipe by remember { mutableStateOf<se.myos.app.data.Recipe?>(null) }
     val q = vm.foodQuery
+    fun quick(f: Food, g: Double) { h.confirm(); vm.logFood(f, g, meal, date); vm.message = "Added ${g.roundToInt()} g to ${meal.label.lowercase()}." }
     DisposableEffect(Unit) { vm.prepareFoodDatabases(); onDispose { vm.clearFoodSearch() } }
 
     fun scan() = Scanner.scan(context, { code ->
@@ -351,7 +367,7 @@ fun FoodAddScreen(vm: AppViewModel, meal0: Meal, date: LocalDate) {
     Column(Modifier.fillMaxSize()) {
         TopBar("Add food", onBack = { vm.pop() }, subtitle = "${meal.label} · ${relDay(date)}")
         ScreenList(bottom = 40.dp) {
-            item { Segmented(Meal.values().toList(), meal, { it.label }) { h.tick(); meal = it } }
+            item { Segmented(Meal.values().toList(), meal, { it.label }, color = { mealColor(it) }) { h.tick(); meal = it } }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Row(
@@ -387,13 +403,18 @@ fun FoodAddScreen(vm: AppViewModel, meal0: Meal, date: LocalDate) {
             if (q.trim().length < 2) {
                 val fav = vm.favoriteFoods()
                 val recent = vm.recentFoods()
+                val recipes = vm.data.recipes
+                if (recipes.isNotEmpty()) {
+                    item { SectionTitle("Recipes") }
+                    items(recipes, key = { "rcp-" + it.id }) { r -> RecipeRow(r) { h.tick(); recipe = r } }
+                }
                 if (fav.isNotEmpty()) {
                     item { SectionTitle("Favourites") }
-                    items(fav, key = { "fav-" + it.id }) { f -> FoodRow(vm, f) { picked = f } }
+                    items(fav, key = { "fav-" + it.id }) { f -> FoodRow(vm, f, onQuick = { quick(f, it) }) { picked = f } }
                 }
                 if (recent.isNotEmpty()) {
                     item { SectionTitle("Recent") }
-                    items(recent.filter { r -> fav.none { it.id == r.id } }, key = { "rec-" + it.id }) { f -> FoodRow(vm, f) { picked = f } }
+                    items(recent.filter { r -> fav.none { it.id == r.id } }, key = { "rec-" + it.id }) { f -> FoodRow(vm, f, onQuick = { quick(f, it) }) { picked = f } }
                 }
                 if (fav.isEmpty() && recent.isEmpty()) item {
                     Text("Scan a barcode, or search in English or Swedish. Spelling doesn't have to be exact. Everything you log is saved here for next time.",
@@ -422,7 +443,7 @@ fun FoodAddScreen(vm: AppViewModel, meal0: Meal, date: LocalDate) {
                     vm.offFailed -> item {
                         Column {
                             Text("Open Food Facts didn't answer (it's sometimes busy).", style = MaterialTheme.typography.bodySmall, color = C.Ok)
-                            Text("Try again", style = MaterialTheme.typography.labelLarge, color = C.Accent, modifier = Modifier.clickable { vm.searchFood(q) }.padding(vertical = 6.dp))
+                            Text("Try again", style = MaterialTheme.typography.labelLarge, color = C.Food, modifier = Modifier.clickable { vm.searchFood(q) }.padding(vertical = 6.dp))
                         }
                     }
                     !vm.searchingOff && vm.offResults.isEmpty() && q.trim().length >= 3 -> item {
@@ -435,6 +456,7 @@ fun FoodAddScreen(vm: AppViewModel, meal0: Meal, date: LocalDate) {
         }
     }
     picked?.let { f -> AmountSheet(vm, f, meal, date, onDismiss = { picked = null }) { picked = null; vm.message = "Added to ${meal.label.lowercase()}." } }
+    recipe?.let { r -> RecipeSheet(vm, r, meal, date) { recipe = null } }
 }
 
 @Composable
@@ -466,7 +488,8 @@ private fun BasicRow(b: AppViewModel.BasicHit, onClick: () -> Unit) {
 }
 
 @Composable
-private fun FoodRow(vm: AppViewModel, f: Food, onClick: () -> Unit) {
+private fun FoodRow(vm: AppViewModel, f: Food, onQuick: ((Double) -> Unit)? = null, onClick: () -> Unit) {
+    val last = if (onQuick != null) vm.lastGrams(f) else null
     VCard(padding = 12.dp, onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -479,6 +502,18 @@ private fun FoodRow(vm: AppViewModel, f: Food, onClick: () -> Unit) {
                 Text("cal", style = MaterialTheme.typography.labelSmall, color = C.Text3)
             }
             if (vm.isFavorite(f)) { Spacer(Modifier.width(6.dp)); Icon(Icons.Outlined.Star, null, tint = C.Carbs, modifier = Modifier.size(16.dp)) }
+            // One tap to add the same amount as last time.
+            if (last != null && onQuick != null) {
+                Spacer(Modifier.width(10.dp))
+                Row(
+                    Modifier.clip(RoundedCornerShape(50)).background(C.Food.copy(alpha = 0.16f)).clickable { onQuick(last) }
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Outlined.Add, "Add ${last.roundToInt()} g", tint = C.Food, modifier = Modifier.size(15.dp))
+                    Text("${last.roundToInt()} g", style = MaterialTheme.typography.labelMedium, color = C.Food)
+                }
+            }
         }
     }
 }
@@ -492,7 +527,9 @@ private fun FoodRow(vm: AppViewModel, f: Food, onClick: () -> Unit) {
 fun AmountSheet(vm: AppViewModel, f: Food, meal0: Meal, date: LocalDate, onDismiss: () -> Unit, onAdded: () -> Unit) {
     val h = LocalHaptics.current
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var grams by remember(f) { mutableStateOf(Fmt.one(f.servingG ?: 100.0).removeSuffix(".0")) }
+    // Starts at what you had last time, then one portion, then 100 g.
+    val last = remember(f) { vm.lastGrams(f) }
+    var grams by remember(f) { mutableStateOf(Fmt.one(last ?: f.servingG ?: 100.0).removeSuffix(".0")) }
     var meal by remember { mutableStateOf(meal0) }
     val g = Fmt.num(grams)
     val k = (g ?: 0.0) / 100.0
@@ -524,11 +561,18 @@ fun AmountSheet(vm: AppViewModel, f: Food, meal0: Meal, date: LocalDate, onDismi
             }
             Field("Amount", grams, { grams = it }, suffix = "g", number = true)
             val opts = buildList {
-                f.servingG?.let { add(it) }
-                addAll(listOf(50.0, 100.0, 150.0, 200.0, 300.0).filter { it != f.servingG })
+                last?.let { add(it) }
+                f.servingG?.let { if (it != last) add(it) }
+                addAll(listOf(50.0, 100.0, 150.0, 200.0, 300.0).filter { it != f.servingG && it != last })
             }
-            ChoiceRow(opts, g, { v -> if (v == f.servingG) "1 portion · ${v.roundToInt()} g" else "${v.roundToInt()} g" }, { C.Food }) { h.tick(); grams = it.roundToInt().toString() }
-            Segmented(Meal.values().toList(), meal, { it.label }) { h.tick(); meal = it }
+            ChoiceRow(opts, g, { v ->
+                when (v) {
+                    last -> "Last time · ${v.roundToInt()} g"
+                    f.servingG -> "1 portion · ${v.roundToInt()} g"
+                    else -> "${v.roundToInt()} g"
+                }
+            }, { C.Food }) { h.tick(); grams = it.roundToInt().toString() }
+            Segmented(Meal.values().toList(), meal, { it.label }, color = { mealColor(it) }) { h.tick(); meal = it }
             PrimaryButton("Add to ${meal.label.lowercase()}", Modifier.fillMaxWidth(), color = C.Food, enabled = g != null && g > 0) {
                 h.confirm(); vm.logFood(f, g!!, meal, date); onAdded()
             }
@@ -551,7 +595,7 @@ private fun EntrySheet(vm: AppViewModel, e: FoodEntry, onClose: () -> Unit) {
             Text("${Nutrition.kcal(preview.kcal)} cal · P ${preview.protein.roundToInt()} · C ${preview.carbs.roundToInt()} · F ${preview.fat.roundToInt()} g",
                 style = MaterialTheme.typography.bodyMedium, color = C.Text2)
             Field("Amount", grams, { grams = it }, suffix = "g", number = true)
-            Segmented(Meal.values().toList(), meal, { it.label }) { h.tick(); meal = it }
+            Segmented(Meal.values().toList(), meal, { it.label }, color = { mealColor(it) }) { h.tick(); meal = it }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SecondaryButton("Delete", Modifier.weight(1f)) { h.reject(); vm.deleteEntry(e.id); onClose() }
                 PrimaryButton("Save", Modifier.weight(1f), color = C.Food, enabled = g != null && g > 0) { h.confirm(); vm.saveEntry(preview.copy(meal = meal)); onClose() }
@@ -687,4 +731,75 @@ fun NutritionEditor(current: NutritionTarget, suggestion: NutritionTarget, saveL
             h.confirm(); onSave(NutritionTarget(k!!, pr!!, Fmt.num(c)?.roundToInt(), Fmt.num(f)?.roundToInt()))
         }
     }
+}
+
+
+// =============================================================================================
+// Recipes: a saved meal, added in one tap
+// =============================================================================================
+
+@Composable
+private fun RecipeRow(r: se.myos.app.data.Recipe, onClick: () -> Unit) {
+    VCard(padding = 12.dp, onClick = onClick) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(32.dp).clip(CircleShape).background(C.Surface2), contentAlignment = Alignment.Center) {
+                Icon(Icons.AutoMirrored.Outlined.MenuBook, null, tint = C.Food, modifier = Modifier.size(17.dp))
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(r.name, style = MaterialTheme.typography.bodyMedium, color = C.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${r.items.size} foods · ${r.protein.roundToInt()} g protein", style = MaterialTheme.typography.bodySmall, color = C.Text2, maxLines = 1)
+            }
+            Text(Nutrition.kcal(r.kcal), style = MaterialTheme.typography.titleSmall, color = C.Text)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RecipeSheet(vm: AppViewModel, r: se.myos.app.data.Recipe, meal0: Meal, date: LocalDate, onClose: () -> Unit) {
+    val h = LocalHaptics.current
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var portion by remember(r.id) { mutableStateOf(1.0) }
+    var meal by remember { mutableStateOf(meal0) }
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = state, containerColor = C.Surface, dragHandle = null) {
+        Column(Modifier.fillMaxWidth().padding(18.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(r.name, style = MaterialTheme.typography.titleLarge, color = C.Text)
+            Text("${Nutrition.kcal(r.kcal * portion)} cal · P ${(r.protein * portion).roundToInt()} g", style = MaterialTheme.typography.bodyMedium, color = C.Text2)
+            r.items.forEach { i ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(i.name, style = MaterialTheme.typography.bodySmall, color = C.Text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text("${(i.grams * portion).roundToInt()} g", style = MaterialTheme.typography.bodySmall, color = C.Text2)
+                }
+            }
+            ChoiceRow(listOf(0.5, 1.0, 1.5, 2.0), portion, { if (it == 1.0) "1 portion" else "${Fmt.one(it).removeSuffix(".0")}×" }, { C.Food }) { h.tick(); portion = it }
+            Segmented(Meal.values().toList(), meal, { it.label }, color = { mealColor(it) }) { h.tick(); meal = it }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SecondaryButton("Delete recipe", Modifier.weight(1f)) { h.reject(); vm.deleteRecipe(r.id); onClose() }
+                PrimaryButton("Add to ${meal.label.lowercase()}", Modifier.weight(1f), color = C.Food) {
+                    h.confirm(); vm.logRecipe(r, portion, meal, date); vm.message = "Added ${r.name} to ${meal.label.lowercase()}."; onClose()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecipeNameDialog(hint: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var name by remember { mutableStateOf("") }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = C.Surface,
+        title = { Text("Save as recipe", color = C.Text) },
+        text = {
+            Column {
+                Text("Every food in this meal, with these amounts. Add it again in one tap from Add food → Recipes.", style = MaterialTheme.typography.bodySmall, color = C.Text2)
+                Spacer(Modifier.height(10.dp))
+                androidx.compose.material3.OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true,
+                    placeholder = { Text("e.g. Overnight oats") }, modifier = Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { onSave(name.ifBlank { hint }) }) { Text("Save", color = C.Food) } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Cancel", color = C.Text2) } },
+    )
 }

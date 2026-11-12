@@ -257,7 +257,7 @@ object Progress {
         HealthMetric.MUSCLE -> d.weighIns.lastOrNull { it.muscle != null }?.muscle
         HealthMetric.RUN_5K -> d.runs.filter { RunPlan.kind(it) == RunPlan.Kind.FIVE }.minOfOrNull { RunPlan.normalised(it) }?.let { it / 60.0 }
         HealthMetric.RUN_10K -> d.runs.filter { RunPlan.kind(it) == RunPlan.Kind.TEN }.minOfOrNull { RunPlan.normalised(it) }?.let { it / 60.0 }
-        HealthMetric.SLEEP_SCORE -> Scores.averageScore(d.sleep.filter { !it.date.isBefore(LocalDate.now().minusDays(6)) }, d.sleepTarget)?.toDouble()
+        HealthMetric.SLEEP_SCORE -> Scores.averageScore(d.sleep.filter { !it.date.isBefore(LocalDate.now().minusDays(6)) }, d.sleepTarget, d.sleep)?.toDouble()
         HealthMetric.SCREEN_TIME -> Screen.avgHours(d, 7)
     }
 

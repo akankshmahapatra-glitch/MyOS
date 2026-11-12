@@ -158,6 +158,8 @@ data class AppData(
     val routines: List<Routine>,
     val workouts: List<Workout>,
     val active: Workout?,
+    /** Sticky notes per exercise id (seat height, grip, "left knee: go lighter"), shown every time you do it. */
+    val notes: Map<String, String> = emptyMap(),
 )
 
 object Ids {

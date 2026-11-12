@@ -152,15 +152,7 @@ fun TodayScreen(vm: AppViewModel, tvm: TrainingViewModel) {
                 item { SessionCard(vm, tvm, day) }
             }
 
-            // ---------- daily habits ----------
-            if (s.showHabits && goals.isNotEmpty()) {
-                item {
-                    SectionTitle("Daily habits") {
-                        Text("Edit", style = MaterialTheme.typography.labelMedium, color = C.Accent, modifier = Modifier.clickable { vm.push(Route.DailyGoals) })
-                    }
-                }
-                items(goals, key = { it.goal.id }) { DailyRow(vm, it, day) }
-            }
+            // Daily habits are on the tile above (tap it to tick them off in Track → Habits); no second list here.
 
             // ---------- review ----------
             if (day == today && Modules.hasNightReview(s)) item {
@@ -227,7 +219,7 @@ private fun Hero(vm: AppViewModel, tvm: TrainingViewModel, items: List<Daily.Ite
         }
         if (s.showSleep) {
             val n = d.sleep.firstOrNull { it.date == day } ?: d.sleep.maxByOrNull { it.date }
-            val sc = n?.let { Scores.sleepScore(it, d.sleepTarget) }
+            val sc = n?.let { Scores.sleepScore(it, d.sleepTarget, d.sleep) }
             add(RingVal("Sleep", sc?.toString() ?: "—", (sc ?: 0) / 100.0, C.Sleep))
         }
         if (s.showScreen) {
@@ -701,10 +693,16 @@ private fun GoalsTile(vm: AppViewModel, goals: List<Daily.Item>, modifier: Modif
             }
             return@GlassTile
         }
-        Row(verticalAlignment = Alignment.Bottom) {
-            CountUp(done.toDouble(), MaterialTheme.typography.headlineMedium)
-            Text(" of ${goals.size}", style = MaterialTheme.typography.titleMedium, color = C.Text)
-        }
+        // One text with two sizes, so "0" and "of 2" sit on the same baseline (two Texts aligned to the bottom
+        // left the big number floating above the small one).
+        val big = MaterialTheme.typography.headlineMedium
+        Text(
+            androidx.compose.ui.text.buildAnnotatedString {
+                pushStyle(androidx.compose.ui.text.SpanStyle(fontSize = big.fontSize, fontWeight = big.fontWeight)); append("$done"); pop()
+                append(" of ${goals.size}")
+            },
+            style = MaterialTheme.typography.titleMedium.num(), color = C.Text, maxLines = 1,
+        )
         Text("done today", style = MaterialTheme.typography.labelSmall, color = C.Text2)
         Spacer(Modifier.height(8.dp))
         goals.take(3).forEach { g ->

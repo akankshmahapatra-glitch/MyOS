@@ -84,7 +84,7 @@ data class WeekSummary(
                 trendWeight = Scores.trendWeight(d.weighIns, end),
                 overall = if (g != null && latest != null) Scores.bars(latest, g).overall else null,
                 nights = nights.size,
-                avgSleepScore = Scores.averageScore(nights, d.sleepTarget),
+                avgSleepScore = Scores.averageScore(nights, d.sleepTarget, d.sleep),
                 avgSleepHours = if (hours.isEmpty()) null else hours.average(),
                 runs = d.runs.filter { inR(it.date) }.sortedBy { it.date },
             )

@@ -313,7 +313,10 @@ fun TabHeader(vm: AppViewModel, title: String, subtitle: String? = null, highlig
                     pushStyle(androidx.compose.ui.text.SpanStyle(color = C.Accent, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic))
                     append(highlight!!)
                     pop()
-                    append(title.substring(i + highlight.length))
+                    // Italics lean into the next word and the tight headline tracking makes it worse, so the gap after
+                    // the highlighted word gets an extra thin space ("Thursday 5 Nov", not "Thursday5 Nov").
+                    val rest = title.substring(i + highlight.length)
+                    append(if (rest.startsWith(" ")) "\u2009" + rest else rest)
                 }
             }
             // Shrinks (down to 75%) rather than cutting the title off next to the avatar.

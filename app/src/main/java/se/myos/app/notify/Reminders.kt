@@ -184,7 +184,7 @@ object Reminders {
             .setContentIntent(openIntent(context, open, id))
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setColor(0xFFC6F24E.toInt())
+            .setColor(0xFF4DE2C3.toInt())
             .setOngoing(ongoing)
             .setAutoCancel(!ongoing)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)

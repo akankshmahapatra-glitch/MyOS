@@ -168,6 +168,13 @@ internal fun toJson(d: AppData): JSONObject = JSONObject().apply {
         JSONObject().p("id", e.id).p("d", e.date).p("meal", e.meal).p("food", e.foodId).p("name", e.name).p("g", e.grams)
             .p("kcal", e.kcal).p("p", e.protein).p("c", e.carbs).p("f", e.fat).p("at", e.at)
     })
+    put("recipes", list(d.recipes) { r ->
+        JSONObject().p("id", r.id).p("name", r.name).apply {
+            put("items", list(r.items) { i ->
+                JSONObject().p("food", i.foodId).p("name", i.name).p("g", i.grams).p("kcal", i.kcal).p("p", i.protein).p("c", i.carbs).p("f", i.fat)
+            })
+        }
+    })
     put("profile", d.profile.let { pr -> JSONObject().p("sex", pr.sex).p("born", pr.birthYear).p("h", pr.heightCm).p("act", pr.activity).p("exp", pr.experience).p("set", pr.set) })
     put("nutrition", JSONObject().p("kcal", d.nutrition.kcal).p("p", d.nutrition.protein).p("c", d.nutrition.carbs).p("f", d.nutrition.fat))
     put("screenDays", list(d.screenDays) { sd ->
@@ -331,6 +338,11 @@ internal fun fromJson(o: JSONObject): AppData {
         foodLog = o.optJSONArray("foodLog").objects().mapNotNull { e ->
             e.date("d")?.let { FoodEntry(e.optString("id", newId()), it, e.enum("meal", Meal.SNACK), e.str("food"), e.text("name"),
                 e.optDouble("g", 0.0), e.optDouble("kcal", 0.0), e.optDouble("p", 0.0), e.optDouble("c", 0.0), e.optDouble("f", 0.0), e.optLong("at")) }
+        },
+        recipes = o.optJSONArray("recipes").objects().map { r ->
+            Recipe(r.optString("id", newId()), r.text("name"), r.optJSONArray("items").objects().map { i ->
+                RecipeItem(i.str("food"), i.text("name"), i.optDouble("g", 0.0), i.optDouble("kcal", 0.0), i.optDouble("p", 0.0), i.optDouble("c", 0.0), i.optDouble("f", 0.0))
+            })
         },
         profile = o.optJSONObject("profile")?.let { pr ->
             Profile(pr.enum("sex", Sex.MALE), pr.optInt("born", 2004), pr.optDouble("h", 178.0), pr.enum("act", Activity.LIGHT), pr.enum("exp", Experience.INTERMEDIATE), pr.optBoolean("set"))

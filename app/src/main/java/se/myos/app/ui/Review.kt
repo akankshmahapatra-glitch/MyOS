@@ -314,7 +314,7 @@ private fun DaySummary(vm: AppViewModel, date: LocalDate) {
         }
         if (s.showRunning && Daily.plan(d, date).run) add(Triple("Run", d.runs.firstOrNull { it.date == date }?.let { "${Fmt.one(it.km)} km" } ?: "not logged", C.Run))
         if (s.showSleep) d.sleep.firstOrNull { it.date == date }?.let { n ->
-            add(Triple("Last night", "${Fmt.hours(se.myos.app.logic.Scores.sleepHours(n))} · score ${se.myos.app.logic.Scores.sleepScore(n, d.sleepTarget) ?: "—"}", C.Sleep))
+            add(Triple("Last night", "${Fmt.hours(se.myos.app.logic.Scores.sleepHours(n))} · score ${se.myos.app.logic.Scores.sleepScore(n, d.sleepTarget, d.sleep) ?: "—"}", C.Sleep))
         }
         if (s.showScreen) d.screenDays.firstOrNull { it.date == date }?.let { sd ->
             add(Triple("Screen time", "${Fmt.mins(sd.minutes)} of ${Fmt.mins(s.screenLimitMin)}", C.Screen))

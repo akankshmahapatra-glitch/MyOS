@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -48,6 +49,8 @@ import se.myos.app.training.data.Goal
 import se.myos.app.training.data.Muscle
 import se.myos.app.training.data.TrackType
 import se.myos.app.training.data.WExercise
+import se.myos.app.training.data.WSet
+import se.myos.app.training.data.usesLoad
 import se.myos.app.training.logic.Progression
 import se.myos.app.training.logic.Stats
 import se.myos.app.training.logic.WEEKLY_TARGET
@@ -291,6 +294,8 @@ private fun metricsFor(type: TrackType): List<Metric> {
             Metric("Est. 1RM", " kg") { e -> working(e).maxOfOrNull { Progression.e1rm(it.weight ?: 0.0, it.reps ?: 0) } },
             Metric("Top weight", " kg") { e -> working(e).maxOfOrNull { it.weight ?: 0.0 } },
             Metric("Volume", " kg") { e -> working(e).sumOf { (it.weight ?: 0.0) * (it.reps ?: 0) } },
+            // Every set counts, not just the heaviest: rises when back-off or ramp-up sets get stronger too.
+            Metric("Avg set 1RM", " kg") { e -> working(e).map { Progression.e1rm(it.weight ?: 0.0, it.reps ?: 0) }.takeIf { it.isNotEmpty() }?.average() },
         )
         TrackType.WEIGHT_DISTANCE -> listOf(
             Metric("Top load", " kg") { e -> working(e).maxOfOrNull { it.weight ?: 0.0 } },
@@ -337,6 +342,7 @@ fun ExerciseDetailScreen(vm: TrainingViewModel, id: String) {
             item {
                 Panel(brush = G.card) { ExerciseVisual(ex) }
             }
+            item { ExerciseNote(vm.noteFor(ex.id)) { vm.setNote(ex.id, it) } }
             if (ex.type == TrackType.WEIGHT_REPS && bestE1rm > 0.0) {
                 item { GoalWeightsPanel(bestE1rm, if (ex.increment > 0) ex.increment else 2.5) }
             } else {
@@ -387,8 +393,11 @@ fun ExerciseDetailScreen(vm: TrainingViewModel, id: String) {
                         }
                     }
                 }
+                if (ex.type.usesLoad()) item { SetBySetPanel(ex.type, sessions.take(6).map { it.second }) }
                 item { SectionTitle("History") }
-                items(sessions, key = { it.first.id }) { (w, e) ->
+                items(sessions.size, key = { sessions[it].first.id }) { idx ->
+                    val (w, e) = sessions[idx]
+                    val older = sessions.getOrNull(idx + 1)?.second?.sets?.filter { it.done && !it.warmup }.orEmpty()
                     Panel(padding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
@@ -401,11 +410,15 @@ fun ExerciseDetailScreen(vm: TrainingViewModel, id: String) {
                         var n = 0
                         e.sets.forEach { s ->
                             val label = if (s.warmup) "W" else { n++; n.toString() }
-                            Row(Modifier.padding(vertical = 2.dp)) {
+                            // Compared with the same set last session, so ramping sets each show their own progress.
+                            val before = if (s.warmup || !s.done) null else older.getOrNull(n - 1)
+                            val change = before?.let { setChange(ex.type, it, s) }
+                            Row(Modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.width(26.dp)) {
                                     Text(label, style = MaterialTheme.typography.labelMedium, color = if (s.warmup) C.Warn else C.Text3)
                                 }
-                                Text(fmtSet(ex.type, s.weight, s.reps), style = MaterialTheme.typography.bodyMedium, color = C.Text, fontWeight = if (s.warmup) FontWeight.Normal else FontWeight.Medium)
+                                Text(fmtSet(ex.type, s.weight, s.reps), style = MaterialTheme.typography.bodyMedium, color = C.Text, fontWeight = if (s.warmup) FontWeight.Normal else FontWeight.Medium, modifier = Modifier.weight(1f))
+                                if (change != null) Text(change.first, style = MaterialTheme.typography.labelMedium, color = if (change.second) C.Accent else C.Text3)
                             }
                         }
                     }
@@ -483,4 +496,57 @@ private fun FilterPill(text: String, on: Boolean, color: Color, onClick: () -> U
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 7.dp),
     )
+}
+
+/** "+2.5 kg" / "+1 rep" / "−1 rep" against the same set last time, and whether it's an improvement. */
+private fun setChange(type: TrackType, before: WSet, now: WSet): Pair<String, Boolean>? {
+    val dw = (now.weight ?: 0.0) - (before.weight ?: 0.0)
+    val dr = (now.reps ?: 0) - (before.reps ?: 0)
+    val assisted = type == TrackType.ASSISTED
+    return when {
+        kotlin.math.abs(dw) >= 0.01 -> {
+            val better = if (assisted) dw < 0 else dw > 0
+            (if (dw > 0) "+" else "−") + fmtNum(kotlin.math.abs(dw)) + " kg" to better
+        }
+        dr != 0 -> (if (dr > 0) "+$dr" else "−${-dr}") + (if (kotlin.math.abs(dr) == 1) " rep" else " reps") to (dr > 0)
+        else -> "same" to false
+    }
+}
+
+/**
+ * The last few sessions side by side, one bar per working set (height = weight, label = reps), so you can see
+ * every set move, not just the top one.
+ */
+@Composable
+private fun SetBySetPanel(type: TrackType, sessions: List<WExercise>) {
+    val rows = sessions.map { e -> e.sets.filter { it.done && !it.warmup } }.filter { it.isNotEmpty() }.reversed() // oldest first
+    if (rows.isEmpty()) return
+    val maxW = rows.flatten().maxOf { it.weight ?: 0.0 }.coerceAtLeast(1.0)
+    Panel {
+        Text("Set by set", style = MaterialTheme.typography.titleMedium, color = C.Text)
+        Text("Each bar is one working set. Taller means heavier; the number is reps.", style = MaterialTheme.typography.bodySmall, color = C.Text2)
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth().height(120.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) {
+            rows.forEachIndexed { i, sets ->
+                val latest = i == rows.lastIndex
+                Row(Modifier.weight(1f).fillMaxHeight(), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom) {
+                    sets.forEach { s ->
+                        val f = (((s.weight ?: 0.0) / maxW).toFloat()).coerceIn(0.08f, 1f)
+                        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Bottom, horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("${s.reps ?: 0}", style = MaterialTheme.typography.labelSmall, color = if (latest) C.Text else C.Text3, maxLines = 1)
+                            Box(
+                                Modifier.fillMaxWidth().fillMaxHeight(f * 0.82f).clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp))
+                                    .background(if (latest) C.Accent else C.Accent.copy(alpha = 0.35f)),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(Modifier.fillMaxWidth()) {
+            Text("${rows.size} sessions ago", style = MaterialTheme.typography.labelSmall, color = C.Text3, modifier = Modifier.weight(1f))
+            Text("Last time · top ${fmtNum(rows.last().maxOf { it.weight ?: 0.0 })} kg", style = MaterialTheme.typography.labelSmall, color = C.Text2)
+        }
+    }
 }

@@ -59,7 +59,7 @@ fun HabitsSection(vm: AppViewModel) {
     ScreenList {
         item {
             PageMeta("${items.count { it.done }} of ${items.size} done today") {
-                Text("Edit", style = MaterialTheme.typography.labelLarge, color = C.Accent,
+                Text("Edit", style = MaterialTheme.typography.labelLarge, color = C.Goal,
                     modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { vm.push(Route.DailyGoals) }.padding(8.dp))
             }
         }

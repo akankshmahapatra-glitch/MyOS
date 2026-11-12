@@ -61,7 +61,7 @@ If Gradle can't find Java, point it at the JDK bundled with Android Studio, e.g.
 
 - **Don't change business logic, data formats, sync, alarms or plan-engine maths** when working on the look. Visual changes go in `ui/` and `training/ui/`.
 - **Saved data must stay readable.** Adding a field to a model means giving it a default and reading it with `opt...` in the matching `Storage.kt`. Never rename a saved key or an exercise id.
-- **Colours come only from `ui/Theme.kt`** (`C.Train`, `C.Sleep`, `C.Goal`, `C.Food`, `C.Weight`, `C.Run`, `C.Screen`, plus neutrals). No hard-coded hex values in screens, no gradients with two hues, no emoji in the interface.
+- **Colours come only from `ui/Theme.kt`** (`C.Accent` mint-teal, `C.Train`, `C.Sleep`, `C.Goal`, `C.Food`, `C.Weight`, `C.Run`, `C.Screen`, food's `C.Protein`/`C.Carbs`/`C.FatMacro` and meal colours, plus neutrals). No hard-coded hex values in screens, no gradients with two hues, no emoji in the interface.
 - **Modules decide visibility.** Ask `logic/Modules.kt` whether something is on rather than checking settings by hand.
 
 ## 5. Project layout
@@ -103,6 +103,7 @@ MyOS/
 | `.gitattributes` | Fixes line endings so `gradlew` keeps working. |
 | `.github/workflows/build.yml` | Builds the app on GitHub on every push and attaches the APK. |
 | `README.md` | Feature and design description. |
+| `docs/VISUALS_PLAN.md` | Plan (not built yet) for front/back SVG muscle maps and per-exercise how-to visuals, with sources and licences. |
 | `licenses/PlusJakartaSans-OFL.txt` | Licence for the bundled font. |
 
 ## 7. App resources
@@ -111,7 +112,7 @@ MyOS/
 |---|---|
 | `AndroidManifest.xml` | Permissions (Health Connect reading, exact alarms, notifications, usage stats, internet for the food databases), the activities, the reminder and boot receivers, and backup settings. |
 | `res/font/jakarta_500/600/700/800.ttf` | Plus Jakarta Sans, the app's only font. |
-| `res/drawable/ic_launcher_foreground.xml` | The launcher icon: a lime pulse line. |
+| `res/drawable/ic_launcher_foreground.xml` | The launcher icon: a mint-teal pulse line. |
 | `res/drawable/ic_stat_review.xml` | The small white icon shown in notifications. |
 | `res/mipmap-anydpi-v26/ic_launcher.xml` | Puts the launcher icon together (black background plus foreground). |
 | `res/values/colors.xml` | Window and launcher background colours (black). |
@@ -151,7 +152,7 @@ Pure calculations with no UI. Safe to unit-test.
 | `logic/Bridges.kt` | Decides when to show one quiet card suggesting another module, based on what you've logged. |
 | `logic/Modules.kt` | Which modules are on, the level (1, 2 or 3) that follows, and helpers every screen uses to decide what to show. |
 | `logic/Daily.kt` | Today's goals (weigh in, workout, run, screen limit, bedtime, your own habits) and whether each is done. |
-| `logic/Scores.kt` | Goal progress bars and scores (body goal progress, sleep length and bedtime, overall). Muscle is not part of the goal. |
+| `logic/Scores.kt` | Goal progress bars and scores: body goal progress (muscle is not part of the goal) and the sleep score (duration 50, timing/lateness 25, consistency 25; see `sleepBreakdown`). |
 | `logic/Nutrition.kt` | Food totals (calories, protein, carbs, fat) and targets. |
 | `logic/WeekPlan.kt` | Matches the workouts you actually did against the planned week, so moving a session doesn't break the plan. |
 | `logic/WeekSummary.kt` | Everything the weekly review shows for one Monday to Sunday week. |
@@ -180,6 +181,7 @@ Pure calculations with no UI. Safe to unit-test.
 
 | File | What it does |
 |---|---|
+| `notify/RestTimer.kt` | The rest timer outside the app: a silent countdown notification while resting and an alarm-style alert when the rest is over (exact alarm + `RestTimerReceiver`). Started and stopped by `TrainingViewModel`. |
 | `notify/Reminders.kt` | The morning reminder (today's goals) and the night review reminder (repeats 30 and 60 minutes later until done), a 1-minute test alarm, last-fired times and battery or channel checks. Also the receivers that reschedule alarms after a reboot, an app update or a time-zone change. |
 
 ### 8.7 calendar/
@@ -263,6 +265,7 @@ The workout logger. It started as a separate app, so it has its own data, logic 
 | Calorie or body-goal maths | `logic/BodyPlan.kt` |
 | What counts as today's goals | `logic/Daily.kt` |
 | Reminder times or behaviour | `notify/Reminders.kt` |
+| The rest timer alert | `notify/RestTimer.kt` |
 | What Health Connect reads | `health/HealthSync.kt`, `health/Merge.kt` |
 | A new saved field | the model in `data/Models.kt` and its read/write in `data/Storage.kt` |
 | A new library or SDK version | `app/build.gradle.kts` |

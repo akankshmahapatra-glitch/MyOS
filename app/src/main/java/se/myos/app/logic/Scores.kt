@@ -125,21 +125,59 @@ object Scores {
     }
 
     /**
-     * 0..100. 60% how close to the target hours (3 h off = 0), 40% how close to the target bedtime and wake-up
-     * (4 h off in total = 0). With no times logged it is the duration part only.
+     * The sleep score, out of 100, in three parts (modelled on how Oura, Fitbit and Garmin build theirs, using only
+     * what we have: when you fell asleep and woke up):
+     *  - Duration, 50 pts: full marks at your target hours; each hour short costs 12.5 pts (4 h short = 0).
+     *    Sleeping more than 1.5 h past the target costs up to 10 pts.
+     *  - Timing, 25 pts (lateness): full marks if you fell asleep no more than 15 min after your target bedtime,
+     *    falling to 0 at 2.5 h late. Going to bed early doesn't cost anything.
+     *  - Consistency, 25 pts: how close bedtime and wake-up were to your own average of the previous 7 nights
+     *    (your targets until there are 3 nights to compare). Within 20 min = full marks, 2 h off = 0.
+     *    Regular timing predicts health outcomes about as well as, or better than, duration (UK Biobank, Windred 2023).
+     * With only hours logged (no times), duration alone is scaled to 100.
      */
-    fun sleepScore(n: SleepNight, t: SleepTarget): Int? {
-        val h = sleepHours(n) ?: return null
-        val ds = max(1 - abs(h - t.hours) / 3.0, 0.0)
-        val s = if (n.bedMin != null && n.wakeMin != null) {
-            val off = abs(clockDiff(n.bedMin, t.bedMin)) + abs(clockDiff(n.wakeMin, t.wakeMin))
-            0.6 * ds + 0.4 * max(1 - off / 4.0, 0.0)
-        } else ds
-        return (s * 100).toInt().coerceIn(0, 100)
+    data class SleepBreakdown(
+        val total: Int,
+        val duration: Double, val timing: Double?, val consistency: Double?,
+        val hours: Double, val lateMin: Int?, val offMin: Int?, val vsOwnAverage: Boolean,
+    ) {
+        val label: String get() = when { total >= 85 -> "Great"; total >= 70 -> "Good"; total >= 50 -> "Fair"; else -> "Poor" }
     }
 
-    fun averageScore(nights: List<SleepNight>, t: SleepTarget): Int? {
-        val s = nights.mapNotNull { sleepScore(it, t) }
+    fun sleepBreakdown(n: SleepNight, t: SleepTarget, all: List<SleepNight> = emptyList()): SleepBreakdown? {
+        val h = sleepHours(n) ?: return null
+        val short = (t.hours - h).coerceAtLeast(0.0)
+        val over = (h - t.hours - 1.5).coerceAtLeast(0.0)
+        val duration = (50.0 * (1 - short / 4.0)).coerceIn(0.0, 50.0) - min(10.0, over * 10.0)
+        if (n.bedMin == null || n.wakeMin == null) {
+            return SleepBreakdown((duration * 2).toInt().coerceIn(0, 100), duration.coerceAtLeast(0.0), null, null, h, null, null, false)
+        }
+        val late = Daily.lateBy(n.bedMin, t.bedMin)
+        val timing = if (late <= 15) 25.0 else (25.0 * (1 - (late - 15) / 135.0)).coerceIn(0.0, 25.0)
+
+        // Your usual times: the average of up to 7 earlier nights in the last two weeks, else your targets.
+        val prior = all.filter { it.date.isBefore(n.date) && !it.date.isBefore(n.date.minusDays(14)) && it.bedMin != null && it.wakeMin != null }
+            .sortedByDescending { it.date }.take(7)
+        val own = prior.size >= 3
+        val refBed = if (own) avgClock(prior.map { it.bedMin!! }, t.bedMin) else t.bedMin
+        val refWake = if (own) avgClock(prior.map { it.wakeMin!! }, t.wakeMin) else t.wakeMin
+        val off = ((abs(clockDiff(n.bedMin, refBed)) + abs(clockDiff(n.wakeMin, refWake))) / 2 * 60).toInt()
+        val consistency = if (off <= 20) 25.0 else (25.0 * (1 - (off - 20) / 100.0)).coerceIn(0.0, 25.0)
+
+        val total = (duration.coerceAtLeast(0.0) + timing + consistency).toInt().coerceIn(0, 100)
+        return SleepBreakdown(total, duration.coerceAtLeast(0.0), timing, consistency, h, late, off, own)
+    }
+
+    /** Average of clock times around midnight, measured as offsets from [ref] so 23:30 and 00:30 average to 00:00. */
+    private fun avgClock(mins: List<Int>, ref: Int): Int {
+        val avgOff = mins.map { clockDiff(it, ref) }.average()
+        return ((ref + (avgOff * 60).toInt()) % 1440 + 1440) % 1440
+    }
+
+    fun sleepScore(n: SleepNight, t: SleepTarget, all: List<SleepNight> = emptyList()): Int? = sleepBreakdown(n, t, all)?.total
+
+    fun averageScore(nights: List<SleepNight>, t: SleepTarget, all: List<SleepNight> = nights): Int? {
+        val s = nights.mapNotNull { sleepScore(it, t, all) }
         return if (s.isEmpty()) null else s.average().toInt()
     }
 }

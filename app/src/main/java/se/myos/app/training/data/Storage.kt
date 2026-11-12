@@ -40,6 +40,7 @@ class Storage(private val file: File) {
         put("routines", JSONArray().apply { d.routines.forEach { put(routineToJson(it)) } })
         put("workouts", JSONArray().apply { d.workouts.forEach { put(workoutToJson(it)) } })
         if (d.active != null) put("active", workoutToJson(d.active))
+        put("notes", JSONObject().apply { d.notes.forEach { (k, v) -> if (v.isNotBlank()) put(k, v) } })
     }
 
     private fun fromJson(o: JSONObject): AppData {
@@ -47,7 +48,8 @@ class Storage(private val file: File) {
         val routines = o.getJSONArray("routines").objects().map(::routineFromJson)
         val workouts = o.getJSONArray("workouts").objects().map(::workoutFromJson)
         val active = if (o.has("active") && !o.isNull("active")) workoutFromJson(o.getJSONObject("active")) else null
-        return AppData(exercises, routines, workouts, active)
+        val notes = o.optJSONObject("notes")?.let { n -> n.keys().asSequence().associateWith { n.optString(it, "") }.filterValues { it.isNotBlank() } } ?: emptyMap()
+        return AppData(exercises, routines, workouts, active, notes)
     }
 
     private fun exToJson(e: Exercise) = JSONObject().apply {

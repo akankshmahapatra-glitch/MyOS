@@ -651,6 +651,37 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun isFavorite(f: Food): Boolean = data.foods.any { (it.id == f.id || (f.barcode != null && it.barcode == f.barcode) || (f.sourceId != null && it.source == f.source && it.sourceId == f.sourceId)) && it.favorite }
 
+    /** How much you had of this food last time, so the amount is pre-filled. */
+    fun lastGrams(f: Food): Double? {
+        val saved = data.foods.firstOrNull { it.id == f.id }
+            ?: f.barcode?.let { b -> data.foods.firstOrNull { it.barcode == b } }
+            ?: f.sourceId?.let { sid -> data.foods.firstOrNull { it.source == f.source && it.sourceId == sid } }
+            ?: return null
+        return data.foodLog.lastOrNull { it.foodId == saved.id }?.grams
+    }
+
+    // ---------- recipes ----------
+
+    /** Saves the foods in one meal as a recipe you can add again in one tap. */
+    fun saveRecipe(name: String, meal: Meal, date: LocalDate) = update { d ->
+        val items = d.foodLog.filter { it.date == date && it.meal == meal }
+            .map { se.myos.app.data.RecipeItem(it.foodId, it.name, it.grams, it.kcal, it.protein, it.carbs, it.fat) }
+        if (items.isEmpty()) d else d.copy(recipes = d.recipes + se.myos.app.data.Recipe(name = name.trim().ifBlank { meal.label }, items = items))
+    }
+
+    /** Adds every food in a recipe to a meal; [portion] scales the amounts (0.5 = half). */
+    fun logRecipe(r: se.myos.app.data.Recipe, portion: Double, meal: Meal, date: LocalDate) = update { d ->
+        val now = System.currentTimeMillis()
+        val entries = r.items.map { i ->
+            FoodEntry(date = date, meal = meal, foodId = i.foodId, name = i.name, grams = i.grams * portion,
+                kcal = i.kcal * portion, protein = i.protein * portion, carbs = i.carbs * portion, fat = i.fat * portion, at = now)
+        }
+        val used = r.items.mapNotNull { it.foodId }.toSet()
+        d.copy(foodLog = d.foodLog + entries, foods = d.foods.map { if (it.id in used) it.copy(lastUsed = now, uses = it.uses + 1) else it })
+    }
+
+    fun deleteRecipe(id: String) = update { d -> d.copy(recipes = d.recipes.filter { it.id != id }) }
+
     fun saveEntry(e: FoodEntry) = update { d -> d.copy(foodLog = d.foodLog.map { if (it.id == e.id) e else it }) }
     fun deleteEntry(id: String) = update { d -> d.copy(foodLog = d.foodLog.filter { it.id != id }) }
 
@@ -828,7 +859,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         appendLine("date,weight_kg,body_fat_pct,muscle_kg,waist_cm")
         d.weighIns.forEach { appendLine(listOf(it.date, it.weight ?: "", it.bodyFat ?: "", it.muscle ?: "", it.waist ?: "").joinToString(",")) }
         appendLine(); appendLine("SLEEP")
-        d.sleep.forEach { n -> appendLine(listOf(n.date, Scores.sleepHours(n) ?: "", Scores.sleepScore(n, d.sleepTarget) ?: "").joinToString(",")) }
+        d.sleep.forEach { n -> appendLine(listOf(n.date, Scores.sleepHours(n) ?: "", Scores.sleepScore(n, d.sleepTarget, d.sleep) ?: "").joinToString(",")) }
         appendLine(); appendLine("RUNS")
         d.runs.forEach { appendLine(listOf(it.date, it.km, it.seconds).joinToString(",")) }
         appendLine(); appendLine("FOOD")

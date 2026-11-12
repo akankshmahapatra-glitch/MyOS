@@ -29,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -301,8 +302,10 @@ private fun computeHints(ex: Exercise, we: WExercise, suggestion: Suggestion?, p
         } else {
             val p = prevWork.getOrNull(workIdx)
             workIdx++
-            val w = carry ?: suggestion?.weight ?: p?.weight
-            val r = suggestion?.reps ?: p?.reps ?: we.repMin
+            // Ramped sets get their own target; otherwise follow the weight you just used.
+            val t = suggestion?.forSet(workIdx - 1)
+            val w = t?.weight ?: carry ?: suggestion?.weight ?: p?.weight
+            val r = t?.reps ?: suggestion?.reps ?: p?.reps ?: we.repMin
             out += Hint(w, r)
             if (s.done) carry = s.weight
         }
@@ -336,6 +339,7 @@ private fun ExerciseCard(
     var menu by remember { mutableStateOf(false) }
     var targetDialog by remember { mutableStateOf(false) }
     var plateDialog by remember { mutableStateOf(false) }
+    var noteDialog by remember { mutableStateOf(false) }
     var showWhy by remember { mutableStateOf(false) }
 
     val allDone = we.sets.isNotEmpty() && we.sets.all { it.done }
@@ -385,6 +389,7 @@ private fun ExerciseCard(
                 IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "Options", tint = C.Text2) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text("Exercise info & history") }, onClick = { menu = false; vm.push(Screen.ExerciseDetail(ex.id)) })
+                    DropdownMenuItem(text = { Text(if (vm.noteFor(ex.id).isBlank()) "Add note" else "Edit note") }, onClick = { menu = false; noteDialog = true })
                     DropdownMenuItem(text = { Text("Goal, reps & rest") }, onClick = { menu = false; targetDialog = true })
                     if (type == TrackType.WEIGHT_REPS) {
                         DropdownMenuItem(text = { Text("Plate calculator") }, onClick = { menu = false; plateDialog = true })
@@ -401,6 +406,10 @@ private fun ExerciseCard(
             Spacer(Modifier.height(8.dp))
             Text(we.note, style = MaterialTheme.typography.bodySmall, color = C.Text2, fontStyle = FontStyle.Italic, modifier = Modifier.padding(end = 8.dp))
         }
+
+        // Your own sticky note for this exercise: written once, shown every time you do it (like Hevy).
+        Spacer(Modifier.height(8.dp))
+        ExerciseNote(vm.noteFor(ex.id), Modifier.padding(end = 6.dp)) { vm.setNote(ex.id, it) }
 
         if (suggestion != null) {
             Spacer(Modifier.height(10.dp))
@@ -506,6 +515,10 @@ private fun ExerciseCard(
 
     if (targetDialog) {
         TargetDialog(vm, ex, we) { targetDialog = false }
+    }
+
+    if (noteDialog) {
+        NoteDialog(vm.noteFor(ex.id), onDismiss = { noteDialog = false }) { vm.setNote(ex.id, it); noteDialog = false }
     }
 
     if (plateDialog) {
@@ -1078,5 +1091,63 @@ private fun FinishDialog(
             else TextButton(onClick = onDiscard) { Text("Discard", color = C.Danger) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Keep going", color = C.Text2) } },
+    )
+}
+
+
+// ---------------------------------------------------------------------------------------------
+// Exercise notes
+// ---------------------------------------------------------------------------------------------
+
+/** The pinned note under an exercise's name, or a quiet "Add a note" link. Tap to edit. */
+@Composable
+fun ExerciseNote(note: String, modifier: Modifier = Modifier, onSave: (String) -> Unit) {
+    var edit by remember { mutableStateOf(false) }
+    if (note.isBlank()) {
+        Text(
+            "+ Add a note for next time",
+            style = MaterialTheme.typography.labelMedium, color = C.Text3,
+            modifier = modifier.clip(RoundedCornerShape(8.dp)).clickable { edit = true }.padding(vertical = 4.dp),
+        )
+    } else {
+        Row(
+            modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(C.Surface2).clickable { edit = true }
+                .padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Icon(Icons.Filled.PushPin, contentDescription = "Note", tint = C.Accent, modifier = Modifier.size(15.dp).padding(top = 2.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(note, style = MaterialTheme.typography.bodySmall, color = C.Text, modifier = Modifier.weight(1f))
+        }
+    }
+    if (edit) NoteDialog(note, onDismiss = { edit = false }) { onSave(it); edit = false }
+}
+
+@Composable
+private fun NoteDialog(initial: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var text by remember { mutableStateOf(initial) }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = C.Surface,
+        title = { Text("Note for this exercise", color = C.Text) },
+        text = {
+            Column {
+                Text("Shown every time you do this exercise, until you change it. Seat height, grip, form cues, a niggle to watch.",
+                    style = MaterialTheme.typography.bodySmall, color = C.Text2)
+                Spacer(Modifier.height(10.dp))
+                androidx.compose.material3.OutlinedTextField(
+                    value = text, onValueChange = { text = it }, minLines = 2, maxLines = 5,
+                    placeholder = { Text("e.g. Seat on 4, pause at the bottom") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { onSave(text) }) { Text("Save", color = C.Accent) } },
+        dismissButton = {
+            Row {
+                if (initial.isNotBlank()) androidx.compose.material3.TextButton(onClick = { onSave("") }) { Text("Delete", color = C.Text2) }
+                androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Cancel", color = C.Text2) }
+            }
+        },
     )
 }

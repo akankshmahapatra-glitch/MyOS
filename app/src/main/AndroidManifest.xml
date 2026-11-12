@@ -88,6 +88,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".notify.RestTimerReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".notify.BootReceiver"
             android:exported="false">
             <intent-filter>

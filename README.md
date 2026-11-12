@@ -11,8 +11,9 @@ MyOS tracks body composition, food, sleep, training, running and screen time. Ta
 
 ## Look: black, with one colour per section
 - **Canvas and cards are neutral:** pure black (#000000), grey cards (#121212, radius 24), white text and two greys. No tints anywhere in the chrome.
-- **Each section has its own colour,** all at a similar brightness: workouts orange (#FF9F45), sleep purple (#A48BFF), habits blue (#5AAEFF), food green (lime #C6F24E), body teal (#3FD4C3), running coral (#FF6F61), screen time yellow (#FFD25A). A colour is only used for that section's icon (the round badge stays grey), its progress (rings, bars, chart lines) and its selected tab in Track. The whole workout logger uses orange.
-- **Lime is also the app's own colour:** the + button, the selected day, the main buttons.
+- **Each section has its own colour,** all at a similar brightness: workouts orange (#FF9F45), sleep purple (#A48BFF), habits blue (#5AAEFF), food green (#8BD95A), body pink (#FF8FB8), running coral (#FF6F61), screen time yellow (#FFD25A). A section uses its colour for its icon (the round badge stays grey), its progress (rings, bars, chart lines), its selected tab in Track, and inside its own page for links and buttons. The whole workout logger uses orange.
+- **Food has its own chart colours:** protein rose, carbs amber, fat soft blue; breakfast amber, lunch green, dinner purple, snacks pink.
+- **The app's own colour is a light mint-teal (#4DE2C3):** the + button, the selected day, the main buttons, the launcher icon.
 - **Gradients are quiet and one hue:** a ring or bar goes from a deeper shade to the full colour; Today's session, run, review and weigh-in cards have a soft wash of their colour in one corner. Never two hues in one gradient.
 - **Charts with several series** use the section colour plus white and greys (body: weight teal, muscle orange, lean white, fat grey). "Over" and "missed" show in white.
 - **Type:** Plus Jakarta Sans throughout, with tabular figures for numbers. Labels are sentence case with no letter-spacing. The page title is big, with a small context line above it. On Today the weekday is in lime italics, the one flourish.
@@ -101,7 +102,22 @@ Android Auto Backup saves your data (not the food databases) to your Google acco
 Only for small habits that don't have their own section (water, steps, stretching, reading…). You tick them by hand. Weigh-ins, workouts, runs, food, sleep and screen time are tracked in their own sections.
 
 ## Sleep
-Two things against your target: **length** (% of your target hours) and **bedtime** (on time within 15 minutes, otherwise how late). The score is 60% length and 40% timing.
+The sleep score (0–100) has three parts, modelled on how Oura, Fitbit and Garmin build theirs, using what we have (when you fell asleep and woke up):
+- **Duration, 50 points:** full marks at your target hours; each hour short costs 12.5 points. More than 1.5 h over the target costs up to 10.
+- **Timing, 25 points (lateness):** full marks if you fell asleep within 15 minutes of your target bedtime, falling to 0 at 2.5 h late. Early is fine.
+- **Consistency, 25 points:** how close bedtime and wake-up were to your own average of the previous 7 nights (your targets until there are 3 nights). Within 20 minutes is full marks, 2 h off is 0. Regular sleep timing predicts health at least as well as duration (UK Biobank, Windred et al. 2023).
+
+Bands: 85+ great, 70–84 good, 50–69 fair, under 50 poor. The Sleep page shows last night as a ring with the three parts, and a "When you slept" chart of the last 14 nights against your target window.
+
+## Workout logger extras
+- **Rest timer outside the app:** while you rest, a silent countdown sits in the notification shade and on the lock screen; when the rest is over, an alarm-style notification (sound and vibration) tells you which set is next, even if the phone is locked or you're in another app.
+- **Progression set by set:** if your sets use different weights (ramping up, pyramids, back-off sets), each set is compared with the same set last time and progresses on its own, instead of everything being judged by the heaviest set. The exercise page shows a "Set by set" chart and the change per set (+2.5 kg, +1 rep) in the history, plus an "Avg set 1RM" line.
+- **Notes for next time:** each exercise can have a pinned note (seat height, grip, a niggle), shown in every workout and on the exercise page until you change it.
+
+## Food extras
+- **Add food** button on the Food page opens on the meal for the time of day.
+- **Amounts are remembered:** a food opens at the amount you had last time, and Recent and Favourites have a one-tap "+ 180 g" to add it again.
+- **Recipes:** save any meal with two or more foods as a recipe ("Save as recipe" on the meal card), then add it from Add food → Recipes in one tap, at ½, 1, 1½ or 2 portions.
 
 ## Screen time
 Read from Android's usage stats when you open the app, then every minute while it's open. Android writes usage events in batches, so the last few minutes can lag a little.

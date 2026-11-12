@@ -22,10 +22,18 @@ data class Suggestion(
     val detail: String,
     val weight: Double?,
     val reps: Int?,
-)
+    /** One target per working set, in order, when the sets differ (ramping or pyramid sets). Empty = use [weight]/[reps] for all. */
+    val sets: List<SetTarget> = emptyList(),
+) {
+    /** Target for working set [i] (0-based). Extra sets beyond last time copy the last target. */
+    fun forSet(i: Int): SetTarget? = if (sets.isEmpty()) null else sets[i.coerceAtMost(sets.lastIndex)]
+}
+
+data class SetTarget(val weight: Double?, val reps: Int?, val up: Boolean = false)
 
 /**
  * Goal-aware double progression.
+ *  - sets at different weights (ramping, pyramids, back-offs) are progressed one by one, see [perSet]
  *  - every working set reached the top of the range -> add load (or reduce assistance)
  *  - every set inside the range -> same load, beat the weakest set
  *    (strength +1 rep, hypertrophy +1 rep, endurance +2 reps; +5/+5/+10 s for holds)
@@ -70,6 +78,10 @@ object Progression {
         return when (ex.type) {
             TrackType.WEIGHT_REPS, TrackType.WEIGHT_DISTANCE -> {
                 val top = last.maxOf { it.weight ?: 0.0 }
+                // Sets at different weights (ramping up, pyramids, back-off sets): progress each set on its own,
+                // instead of judging everything by the heaviest set.
+                val ramped = last.map { it.weight ?: 0.0 }.distinct().size > 1
+                if (ramped) return perSet(ex, goal, repMin, repMax, last, sessions.getOrNull(1), inc, step, u)
                 if (allMax) {
                     val w = top + inc
                     Suggestion(
@@ -174,6 +186,63 @@ object Progression {
                 }
             }
         }
+    }
+
+    /**
+     * Double progression set by set. Each working set is compared with the same set last time:
+     *  - reached the top of the range -> that set goes up by one increment (back to the bottom of the range)
+     *  - inside the range -> same weight, +1 rep (+2 for endurance)
+     *  - below the range -> same weight, aim for the bottom of the range
+     * If the heaviest set has missed the range two sessions running at the same weight, every set drops about 10 %.
+     */
+    private fun perSet(ex: Exercise, goal: Goal, repMin: Int, repMax: Int, last: List<WSet>, prev: List<WSet>?, inc: Double, step: Int, u: String): Suggestion {
+        val top = last.maxOf { it.weight ?: 0.0 }
+        val topSet = last.maxByOrNull { it.weight ?: 0.0 }!!
+        val prevTop = prev?.maxOfOrNull { it.weight ?: 0.0 }
+        val stalled = prev != null && (topSet.reps ?: 0) < repMin &&
+            prev.filter { abs((it.weight ?: 0.0) - top) < 0.01 }.any { (it.reps ?: 0) < repMin } &&
+            prevTop != null && abs(prevTop - top) < 0.01
+        if (stalled && top > 0) {
+            val factor = deloadFactor(goal)
+            val targets = last.map { SetTarget(roundTo((it.weight ?: 0.0) * factor, inc), repMax) }
+            return Suggestion(
+                SuggestKind.DELOAD,
+                "Reset: ${ramp(targets)} kg",
+                "Your top set missed $repMin$u two sessions running at ${fmtNum(top)} kg. Every set drops about ${((1 - factor) * 100).roundToLong()} % and climbs back.",
+                targets.first().weight, repMax, targets,
+            )
+        }
+        val targets = last.map { s ->
+            val w = s.weight ?: 0.0
+            val r = s.reps ?: 0
+            when {
+                r >= repMax -> SetTarget(w + inc, repMin, up = true)
+                r < repMin -> SetTarget(w, repMin)
+                else -> SetTarget(w, (r + step).coerceAtMost(repMax))
+            }
+        }
+        val ups = targets.count { it.up }
+        val kind = when {
+            ups > 0 -> SuggestKind.INCREASE
+            last.any { (it.reps ?: 0) < repMin } -> SuggestKind.HOLD
+            else -> SuggestKind.REPS
+        }
+        val lines = targets.mapIndexed { i, t -> "Set ${i + 1}: ${fmtNum(t.weight ?: 0.0)} × ${t.reps}$u" + if (t.up) " (+${fmtNum(inc)} kg)" else "" }
+        val title = when (kind) {
+            SuggestKind.INCREASE -> if (ups == targets.size) "All sets up: ${ramp(targets)} kg" else "$ups of ${targets.size} sets go heavier"
+            SuggestKind.HOLD -> "Same weights, reach $repMin$u on every set"
+            else -> "Same weights, one more rep per set"
+        }
+        val detail = "Each set is compared with the same set last time, so ramping up counts. " +
+            "A set that hit $repMax$u goes up ${fmtNum(inc)} kg. " + lines.joinToString(" · ") + ". " + effort(goal)
+        return Suggestion(kind, title, detail, targets.first().weight, targets.first().reps, targets)
+    }
+
+    /** "60 → 70 → 80" (repeated weights shown once in a row). */
+    private fun ramp(t: List<SetTarget>): String {
+        val ws = mutableListOf<Double>()
+        t.forEach { val w = it.weight ?: 0.0; if (ws.lastOrNull()?.let { l -> abs(l - w) < 0.01 } != true) ws += w }
+        return ws.joinToString(" → ") { fmtNum(it) }
     }
 
     private fun baselineText(type: TrackType, goal: Goal, repMin: Int, repMax: Int): String {
