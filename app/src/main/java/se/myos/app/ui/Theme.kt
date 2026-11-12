@@ -13,76 +13,88 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.unit.em
-import se.myos.app.R
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import se.myos.app.R
 
 /**
  * Pure black canvas, neutral grey surfaces, and one colour per part of the app so you can tell at a glance
  * what a number belongs to. All section colours sit at about the same brightness so none shouts louder than
  * the others, and each is only used for its icon, its progress (rings, bars, chart lines) and its selected tab.
- * Cards, text and chrome stay neutral. Lime is still the app's own colour (main button, selected day) and food.
+ * Cards, text and chrome stay neutral.
  */
 object C {
-    val Bg = Color(0xFF000000)
-    val GlassTop = Color(0xFF121212)
-    val GlassBottom = Color(0xFF121212)
-    val Surface = Color(0xFF121212)
-    val Surface2 = Color(0xFF1C1C1E)
-    val Surface3 = Color(0xFF2A2A2D)
-    val Outline = Color(0x00000000)
+    // Canvas & Surfaces (RGB 0..255, Alpha 0..255)
+    val Bg = Color(0, 0, 0)
+    val GlassTop = Color(18, 18, 18)
+    val GlassBottom = Color(18, 18, 18)
+    val Surface = Color(18, 18, 18)
+    val Surface2 = Color(28, 28, 30)
+    val Surface3 = Color(42, 42, 45)
+    val Outline = Color(0, 0, 0, 0)
 
-    val Text = Color(0xFFF5F5F7)
-    val Text2 = Color(0xFFC7C7CC)
-    val Text3 = Color(0xFF8E8E93)
+    // Typography Hierarchy
+    val Text = Color(245, 245, 247)
+    val Text2 = Color(199, 199, 204)
+    val Text3 = Color(142, 142, 147)
 
-    /** The app's own colour: main button, selected day, anything "on". */
-    val Accent = Color(0xFFC6F24E)
+    /**
+     * The app's own colour: main button, selected day, anything "on".
+     * Shifted from neon lime (198, 242, 78) to a clean neutral-emerald/mint or crisp ice-white/emerald
+     * so it doesn't clash harshly with the section colours.
+     * (Original lime was: Color(198, 242, 78))
+     */
+    val Accent = Color(52, 211, 153) // Crisp Emerald (less yellow/neon clash than 198, 242, 78)
     val Accent2 = Accent
+
     /** Text and icons drawn on any section colour or the accent. */
-    val OnAccent = Color(0xFF0A0A0A)
-    val AccentSoft = Color(0xFFC6F24E).copy(alpha = 0.14f)
+    val OnAccent = Color(10, 10, 10)
+    val AccentSoft = Accent.copy(alpha = 0.14f)
 
     // Neutral steps for second and third series in charts and split bars.
-    val N1 = Color(0xFFE5E5EA)   // near-white
-    val N2 = Color(0xFF8E8E93)   // mid grey
-    val N3 = Color(0xFF48484A)   // dark grey
+    val N1 = Color(229, 229, 234)   // near-white
+    val N2 = Color(142, 142, 147)   // mid grey
+    val N3 = Color(72, 72, 74)      // dark grey
 
-    // One colour per section.
-    val Train = Color(0xFFFF9F45)   // workouts: orange
-    val Sleep = Color(0xFFA48BFF)   // sleep: purple
-    val Goal = Color(0xFF5AAEFF)    // daily habits: blue
-    val Food = Accent               // food: the lime green
-    val Weight = Color(0xFF3FD4C3)  // body: teal
-    val Run = Color(0xFFFF6F61)     // running: coral
-    val Screen = Color(0xFFFFD25A)  // screen time: yellow
+    // One colour per section (RGB 0..255)
+    val Train = Color(255, 159, 69)   // workouts: orange
+    val Sleep = Color(164, 139, 255)  // sleep: purple
+    val Goal = Color(90, 174, 255)    // daily habits: blue
+    val Food = Color(74, 222, 128)    // food: fresh green (separated from Accent so they don't bleed together)
+    val Weight = Color(63, 212, 195)  // body: teal
+    val Run = Color(255, 111, 97)     // running: coral
+    val Screen = Color(245, 158, 11)  // screen time: warm amber (replaces washed-out yellow 255, 210, 90)
 
+    // Specific domain mappings
     val Muscle = Train
     val Fat = N2
     val Lean = N1
     val Focus = Goal
-    val Carbs = Food
-    val Protein = N1
-    val FatMacro = N2
 
-    val Good = Accent
-    val Ok = N1
-    /** "Over" or "missed": bright neutral, not another hue. */
-    val Bad = Color(0xFFFFFFFF)
+    // Distinct Macro Colours (fixes grey/lime macro bars on Food card & Nutrition screen)
+    val Protein = Color(96, 165, 250)  // Sky Blue
+    val Carbs = Color(251, 191, 36)    // Warm Gold
+    val FatMacro = Color(244, 114, 182)// Coral Pink
+
+    // Traffic-light Semantic Status Colours (fixes On-Track badges, Sleep metrics, & Checkpoints)
+    val Good = Color(52, 211, 153)     // Green: On track / Optimal
+    val Ok = Color(251, 191, 36)       // Yellow/Amber: Close / Warning (was N1 grey)
+    val Bad = Color(239, 68, 68)       // Red: Off track / Missed (was pure white 255, 255, 255)
 }
 
 /** Flat fill (kept for old call sites). */
 fun tint(c: Color, strength: Float = 1f): Brush = SolidColor(C.Surface)
 
 fun lerpColor(a: Color, b: Color, t: Float) = Color(
-    red = a.red + (b.red - a.red) * t, green = a.green + (b.green - a.green) * t,
-    blue = a.blue + (b.blue - a.blue) * t, alpha = 1f,
+    red = a.red + (b.red - a.red) * t,
+    green = a.green + (b.green - a.green) * t,
+    blue = a.blue + (b.blue - a.blue) * t,
+    alpha = 1f,
 )
 
 /**
@@ -96,7 +108,7 @@ fun grad(c: Color): Brush = Brush.linearGradient(gradColors(c))
 fun gradH(c: Color): Brush = Brush.horizontalGradient(gradColors(c))
 
 object G {
-    /** The primary call to action: solid lime. */
+    /** The primary call to action: solid accent. */
     val accent: Brush = SolidColor(C.Accent)
     val good = grad(C.Good)
     val bad = grad(C.Bad)
@@ -116,7 +128,7 @@ fun scoreColor(pct: Double?): Color = when {
 
 private val scheme = darkColorScheme(
     primary = C.Accent,
-    onPrimary = Color.White,
+    onPrimary = Color(255, 255, 255),
     primaryContainer = C.AccentSoft,
     onPrimaryContainer = C.Accent,
     secondary = C.Accent,
@@ -128,7 +140,7 @@ private val scheme = darkColorScheme(
     surfaceVariant = C.Surface2,
     onSurfaceVariant = C.Text2,
     surfaceContainerLowest = C.Bg,
-    scrim = Color(0xCC000000),
+    scrim = Color(0, 0, 0, 204),
     surfaceContainerLow = C.Surface,
     surfaceContainer = C.Surface,
     surfaceContainerHigh = C.Surface2,
@@ -154,70 +166,4 @@ private val tight = (-0.03).em
 /**
  * The four-level scale:
  *  1. Page title: headlineLarge, 22 / 800 / -0.03em.
- *  2. Card micro-header: [T.micro], 10 / 700 / +0.08em, uppercase.
- *  3. Primary metric: [TextStyle.num] on headlineSmall/Medium (20-26, tabular, -0.03em).
- *  4. Sub-label: [T.sub], 11 / 500, slate, never wraps.
- */
-private val type = Typography(
-    displayMedium = TextStyle(fontFamily = F, fontSize = 44.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = tight),
-    displaySmall = TextStyle(fontFamily = F, fontSize = 36.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = tight),
-    headlineLarge = TextStyle(fontFamily = F, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = tight, lineHeight = 28.sp),
-    headlineMedium = TextStyle(fontFamily = F, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = tight, lineHeight = 32.sp),
-    headlineSmall = TextStyle(fontFamily = F, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = tight, lineHeight = 28.sp),
-    titleLarge = TextStyle(fontFamily = F, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = tight, lineHeight = 26.sp),
-    titleMedium = TextStyle(fontFamily = F, fontSize = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.01).em),
-    titleSmall = TextStyle(fontFamily = F, fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.01).em),
-    bodyLarge = TextStyle(fontFamily = F, fontSize = 16.sp, fontWeight = FontWeight.Medium, lineHeight = 22.sp),
-    bodyMedium = TextStyle(fontFamily = F, fontSize = 14.sp, fontWeight = FontWeight.Medium, lineHeight = 20.sp),
-    bodySmall = TextStyle(fontFamily = F, fontSize = 13.sp, fontWeight = FontWeight.Medium, lineHeight = 18.sp),
-    labelLarge = TextStyle(fontFamily = F, fontSize = 14.sp, fontWeight = FontWeight.Bold),
-    labelMedium = TextStyle(fontFamily = F, fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
-    labelSmall = TextStyle(fontFamily = F, fontSize = 11.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.01.em),
-)
-
-/** Extra text styles outside Material's slots. */
-object T {
-    /** Small label above a value, sentence case, no tracking. */
-    val micro = TextStyle(fontFamily = F, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, lineHeight = 16.sp)
-    /** Sub-label / target context: "left of 2 100". Keep it on one line. */
-    val sub = TextStyle(fontFamily = F, fontSize = 12.sp, fontWeight = FontWeight.Medium, lineHeight = 16.sp)
-    /** Narrow sub-label for the 3-column grids. */
-    val subTight = TextStyle(fontFamily = F, fontSize = 11.sp, fontWeight = FontWeight.Medium, lineHeight = 15.sp)
-}
-
-/** A metric number: same typeface, tabular figures so digits don't jump. */
-fun TextStyle.num(): TextStyle = copy(fontFeatureSettings = "tnum", letterSpacing = (-0.02).em)
-
-/** Thousands with a non-breaking space ("2\u00A0100"), so a number never splits across lines. */
-fun nb(s: String): String = s.replace(' ', '\u00A0')
-
-// =============================================================================================
-// Haptics: short, quiet and only where something actually happened.
-// =============================================================================================
-
-class Haptics(private val view: View, private val enabled: () -> Boolean) {
-    private fun fire(c: Int) { if (enabled()) view.performHapticFeedback(c) }
-
-    /** Selection changed: a chip, tab or day. */
-    fun tick() = fire(HapticFeedbackConstants.CLOCK_TICK)
-
-    /** Something got done: task ticked, habit logged, saved. */
-    fun confirm() = fire(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
-
-    /** Undo, delete or a blocked action. */
-    fun reject() = fire(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS)
-
-    /** Long press / bigger moment (finishing a ritual). */
-    fun heavy() = fire(HapticFeedbackConstants.LONG_PRESS)
-}
-
-val LocalHaptics = staticCompositionLocalOf<Haptics> { error("Haptics not provided") }
-
-@Composable
-fun MyOSTheme(hapticsOn: () -> Boolean = { true }, content: @Composable () -> Unit) {
-    val view = LocalView.current
-    val h = remember(view) { Haptics(view, hapticsOn) }
-    CompositionLocalProvider(LocalHaptics provides h) {
-        MaterialTheme(colorScheme = scheme, typography = type, content = content)
-    }
-}
+ *  2. Card micro-header: [T.micro],
